@@ -5,10 +5,11 @@ import { SlashCommandBuilder, TextDisplayBuilder } from 'discord.js';
 
 export const run: SlashCommand['run'] = async (client, interaction, strings) => {
   await interaction.deferReply();
+  const server = DroidHelper.resolveServer(interaction);
   const user = await DroidHelper.getUser(interaction);
   const text = new TextDisplayBuilder().setContent(`### ${strings.commands.profile.success(user)}`);
 
-  const container = await new ProfileContainerBuilder(user).createCard();
+  const container = await new ProfileContainerBuilder(user, server).createCard();
   await InteractionHelper.reply(interaction, {
     components: [text, container],
     files: [container.file!],
@@ -37,6 +38,7 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
       .setName('username')
       .setDescription('the username of the player.')
       .setDescriptionLocalization('es-ES', 'el nombre de usuario del jugador.'),
-  );
+  )
+  .addStringOption(DroidHelper.getServerOption());
 
 export const dirname = __dirname;

@@ -1,10 +1,10 @@
-import { DroidScore, DroidUser } from '@floemia/osu-droid-tools';
-import { ColorHelper, DroidHelper, InteractionHelper } from '@utils/helpers';
+import { AnyDroidScore, AnyDroidUser } from '@structures/database';
+import { ColorHelper, DroidHelper, InteractionHelper, URLHelper } from '@utils/helpers';
 import { APIContainerComponent, ContainerBuilder } from 'discord.js';
 
 export class ScoreListContainerBuilder extends ContainerBuilder {
   private scores_per_page = 5;
-  private scores: DroidScore[] = [];
+  private scores: AnyDroidScore[] = [];
 
   constructor(data?: APIContainerComponent) {
     super(data);
@@ -14,13 +14,13 @@ export class ScoreListContainerBuilder extends ContainerBuilder {
    *
    * @param
    */
-  async setPlayer(user: DroidUser): Promise<ScoreListContainerBuilder> {
+  async setPlayer(user: AnyDroidUser): Promise<ScoreListContainerBuilder> {
     const color = await ColorHelper.getAccentColor(user.avatar_url);
     this.setAccentColor(color);
     this.addSectionComponents((s) =>
       s
         .addTextDisplayComponents((t) =>
-          t.setContent(`## [${DroidHelper.userToString(user)}](${user.url})・Top 50 scores`),
+          t.setContent(`## ${URLHelper.createHyperlink(DroidHelper.userToString(user), user.url)}・Top 50 scores`),
         )
         .setThumbnailAccessory((t) => t.setURL(user.avatar_url)),
     );
@@ -28,7 +28,7 @@ export class ScoreListContainerBuilder extends ContainerBuilder {
     return this;
   }
 
-  setScores(scores: DroidScore[]): ScoreListContainerBuilder {
+  setScores(scores: AnyDroidScore[]): ScoreListContainerBuilder {
     this.scores = scores;
     return this;
   }
@@ -57,10 +57,6 @@ export class ScoreListContainerBuilder extends ContainerBuilder {
 
     for (const [i, score] of scores.entries()) {
       const rank = DroidHelper.getScoreRankEmoji(score.rank);
-      const total_score = new Intl.NumberFormat('en-US', {
-        notation: 'compact',
-        maximumFractionDigits: 2,
-      }).format(score.total_score);
 
       const pp = score.pp?.toLocaleString('en-US', { maximumFractionDigits: 2 });
       const acc = (score.accuracy.value * 100).toLocaleString('en-US', {
@@ -72,7 +68,7 @@ export class ScoreListContainerBuilder extends ContainerBuilder {
       const hits = `[${n300}/${n100}/${n50}/${nmiss}]`;
       const set_at = score.played_at ? `<t:${Math.floor(score.played_at.getTime() / 1000)}:R>` : '';
       const number = page * this.scores_per_page + i + 1;
-      const stats = [rank, `${pp}dpp`, `${acc}%`, total_score, hits, `${combo}x`, set_at].filter(Boolean).join('  ');
+      const stats = [rank, `**${pp}dpp**`, acc, hits, `${combo}x`, set_at].join('  ');
       container.addTextDisplayComponents((t) =>
         t.setContent(
           `**#${number}・${score.filename}${score.mods.size > 0 ? ` +${score.mods.toString()}` : ''}**\n${stats}`,

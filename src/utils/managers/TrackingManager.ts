@@ -1,8 +1,9 @@
 import { client } from '@base';
 import { DroidUser } from '@floemia/osu-droid-tools';
+import { DroidRXUser } from '@floemia/osu-droid-rx-tools';
 import { DatabaseManager } from './DatabaseManager';
 import { ChannelType, Guild, PermissionFlagsBits, TextChannel, TextDisplayBuilder } from 'discord.js';
-import { TrackingUser } from '@structures/database';
+import { AnyDroidUser, DroidServerName, getUserServer, TrackingUser } from '@structures/database';
 import { ScoreContainerBuilder } from '@utils/builders';
 import { LocalizationHelper } from '@utils/helpers';
 import consola from 'consola';
@@ -46,9 +47,10 @@ export abstract class TrackingManager {
    * Adds a user to the tracking system.
    * @param user The `DroidUser` to add.
    * @param guild The `Guild` this user will be tracked in.
+   * @param server The osu!droid server the user belongs to.
    */
-  static addUser(user: DroidUser, guild: Guild): void {
-    return DatabaseManager.storeTrackingUser(user, guild);
+  static addUser(user: AnyDroidUser, guild: Guild, server?: DroidServerName): void {
+    return DatabaseManager.storeTrackingUser(user, guild, server ?? getUserServer(user));
   }
 
   /**
@@ -56,16 +58,17 @@ export abstract class TrackingManager {
    * @param user The `DroidUser` to delete.
    * @param guild The `Guild` this user is tracked in.
    */
-  static deleteUser(user: DroidUser, guild: Guild): void {
+  static deleteUser(user: AnyDroidUser, guild: Guild): void {
     return DatabaseManager.removeTrackingUser(user, guild);
   }
 
-  private static async getUser(user: TrackingUser): Promise<DroidUser | undefined> {
+  private static async getUser(user: TrackingUser): Promise<AnyDroidUser | undefined> {
     let failed_once = false;
 
     for (let attempt = 1; ; attempt++) {
       try {
-        const droid_user = await DroidUser.get(user.uid);
+        const droid_user =
+          user.server == 'rx' ? await DroidRXUser.get(user.uid) : await DroidUser.get(user.uid);
 
         if (failed_once) {
           consola.error({
@@ -141,7 +144,7 @@ export abstract class TrackingManager {
           for (const score of scores) {
             if (!this.running) break;
             DatabaseManager.updateTrackingUser(user);
-            const container = await new ScoreContainerBuilder().setPlayer(user).setScore(score);
+            const container = await new ScoreContainerBuilder().setPlayer(user, dbuser.server).setScore(score);
             consola.info({ tag: 'TRACKING', message: `${score.filename} + ${score.mods.toString() || 'NM'}` });
             for (const dbguild of dbuser.servers) {
               const guild = client.guilds.cache.get(dbguild);

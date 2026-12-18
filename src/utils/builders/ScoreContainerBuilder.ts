@@ -1,6 +1,6 @@
 import { client } from '@base';
-import { DroidScore, DroidUser } from '@floemia/osu-droid-tools';
-import { ColorHelper, DroidHelper, InteractionHelper, TimeHelper } from '@utils/helpers';
+import { AnyDroidScore, AnyDroidUser, DroidServerName, getScoreServer, getUserServer } from '@structures/database';
+import { ColorHelper, DroidHelper, InteractionHelper, TimeHelper, URLHelper } from '@utils/helpers';
 import { ContainerBuilder, APIContainerComponent } from 'discord.js';
 import { ModUtil, Modes } from '@rian8337/osu-base';
 import { CacheManager } from '@utils/managers';
@@ -19,17 +19,20 @@ export class ScoreContainerBuilder extends ContainerBuilder {
   /**
    * Sets the player of this score.
    * @param user Instance of `DroidUser`
+   * @param server The osu!droid server the user belongs to.
    */
-  setPlayer(user: DroidUser): ScoreContainerBuilder {
+  setPlayer(user: AnyDroidUser, server?: DroidServerName): ScoreContainerBuilder {
     let str = DroidHelper.userToFullString(user, true);
-    str = str.replace(user.username, `[${user.username}](${user.url})`);
-    this.addTextDisplayComponents((t) => t.setContent(`-# ${client.config.emojis.droid}  ${str}`));
+    str = str.replace(user.username, URLHelper.createHyperlink(user.username, user.url));
+    const resolved_server = server ?? getUserServer(user);
+    this.addTextDisplayComponents((t) => t.setContent(`-# ${client.config.emojis.servers[resolved_server]}  ${str}`));
     containerWithUser = this.toJSON();
     return this;
   }
 
-  async setScore(score: DroidScore) {
-    const cache_container = CacheManager.getScoreContainer(score);
+  async setScore(score: AnyDroidScore) {
+    const server = getScoreServer(score);
+    const cache_container = CacheManager.getScoreContainer(score, server);
     if (cache_container) return cache_container;
 
     const container = new ScoreContainerBuilder(containerWithUser);
@@ -44,13 +47,14 @@ export class ScoreContainerBuilder extends ContainerBuilder {
       droid: await score.calculatePerformance('droid'),
     };
 
+    const is_rx = server == 'rx';
     const map = score.map_info;
     const status = DroidHelper.getRankStatusEmoji(map?.approved || 0);
     const rank_emoji = DroidHelper.getScoreRankEmoji(score.rank);
     const fulltitle =
       `${status}  ` +
       (map
-        ? `[${map.artist} - ${map.title} [${map.version}]](${map.beatmapLink})${score.mods.size > 0 ? ` +${score.mods.toString()}` : ''}・${diff.osu?.starRating.toLocaleString('en-US', { maximumFractionDigits: 2 })} ⭐`
+        ? `${URLHelper.createHyperlink(`${map.artist} - ${map.title} [${map.version}]`, map.beatmapLink)}${score.mods.size > 0 ? ` +${score.mods.toString()}` : ''}・${diff.osu?.starRating.toLocaleString('en-US', { maximumFractionDigits: 2 })} ⭐`
         : `${score.filename}${score.mods.size > 0 ? ` +${score.mods.toString()}` : ''}`);
 
     const dpp = score.pp
@@ -66,10 +70,14 @@ export class ScoreContainerBuilder extends ContainerBuilder {
         minimumFractionDigits: 2,
       }) + '%';
 
-    const pp_str = map ? `${dpp}・${pp}` : '';
+    const pp_str = is_rx
+      ? `${score.pp?.toLocaleString('en-US', { maximumFractionDigits: 2 })}pp`
+      : map
+        ? `${dpp}・${pp}`
+        : '';
     const { n300, n100, n50, nmiss } = score.accuracy;
     let fc_pp_str = '';
-    if (map && !score.isFC()) {
+    if (!is_rx && map && !score.isFC()) {
       const score_fc = score.toFC();
       const perf_fc = {
         osu: await score_fc.calculatePerformance('osu'),
@@ -97,7 +105,7 @@ export class ScoreContainerBuilder extends ContainerBuilder {
     let color = 0xdedede;
     if (map) {
       try {
-        color = await ColorHelper.getAccentColor(`https://assets.ppy.sh/beatmaps/${map?.beatmapSetId}/covers/list.jpg`);
+        color = await ColorHelper.getAccentColor(URLHelper.getBeatmapCover(map?.beatmapSetId, 'list'));
       } catch {}
       ModUtil.applyModsToBeatmapDifficulty(score.beatmap!.difficulty, Modes.Osu, score.mods, true);
       const map_length = TimeHelper.secondsToMMSS(map.totalLength / score.getFinalSpeed());
@@ -108,8 +116,8 @@ export class ScoreContainerBuilder extends ContainerBuilder {
 
     container.setAccentColor(color).addSectionComponents((s) =>
       s
-        .addTextDisplayComponents((t) => t.setContent(`### ${fulltitle}`))
-        .setThumbnailAccessory((s) => s.setURL(`https://assets.ppy.sh/beatmaps/${map?.beatmapSetId}/covers/list.jpg`))
+        .addTextDisplayComponents((t) => t.setContent(`### **${fulltitle}**`))
+        .setThumbnailAccessory((s) => s.setURL(URLHelper.getBeatmapCover(map?.beatmapSetId, 'list')))
         .addTextDisplayComponents((s) =>
           s.setContent(
             `**${rank_emoji} ${pp_str}  ${acc}**  ${score_str}  ${judgmnt_str}  ${combo_str}${fc_pp_str}${attrs_str}`,
@@ -121,7 +129,7 @@ export class ScoreContainerBuilder extends ContainerBuilder {
       container,
       score.played_at ? `<t:${Math.floor(score.played_at.getTime() / 1000)}:R>` : undefined,
     );
-    CacheManager.storeScoreContainer(score, container);
+    CacheManager.storeScoreContainer(score, container, server);
 
     return container;
   }

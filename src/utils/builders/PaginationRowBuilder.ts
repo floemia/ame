@@ -29,6 +29,7 @@ export class PaginationRowBuilder extends ActionRowBuilder<ButtonBuilder> {
   private index = 0;
   private length = 1;
   private disabled = false;
+  private simple = false;
   private message?: Message<boolean>;
   private readonly interaction: CommandInteraction;
   private readonly prefix: string;
@@ -62,6 +63,18 @@ export class PaginationRowBuilder extends ActionRowBuilder<ButtonBuilder> {
   }
 
   /**
+   * Uses a minimal layout with previous, page index, and next buttons.
+   *
+   * The jump-to-edge buttons are hidden and the page counter only shows the
+   * current page index.
+   * @param simple Whether to use the minimal layout. Defaults to `true`.
+   */
+  setSimple(simple: boolean = true): this {
+    this.simple = simple;
+    return this.build();
+  }
+
+  /**
    * Sets the amount of pages to paginate.
    * @param length The total amount of pages.
    */
@@ -89,6 +102,17 @@ export class PaginationRowBuilder extends ActionRowBuilder<ButtonBuilder> {
 
     const button = (id: string, emoji: string) =>
       new ButtonBuilder().setCustomId(`${this.prefix}${id}`).setStyle(ButtonStyle.Secondary).setEmoji(emoji);
+
+    if (this.simple)
+      return this.setComponents(
+        button('left', arrow.left).setDisabled(this.disabled || at_start),
+        new ButtonBuilder()
+          .setCustomId(`${this.prefix}index`)
+          .setStyle(ButtonStyle.Secondary)
+          .setLabel(`${this.index + 1}`)
+          .setDisabled(true),
+        button('right', arrow.right).setDisabled(this.disabled || at_end),
+      );
 
     return this.setComponents(
       button('leftall', arrow.leftall).setDisabled(this.disabled || at_start),

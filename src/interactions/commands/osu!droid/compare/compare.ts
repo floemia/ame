@@ -8,15 +8,16 @@ import { CacheManager } from '@utils/managers';
 export const run: SlashCommand['run'] = async (client, interaction, strings) => {
   await interaction.deferReply();
 
+  const server = DroidHelper.resolveServer(interaction);
   const user = await DroidHelper.getUser(interaction);
   const map = (await DroidHelper.getBeatmap(interaction))!;
   let bestpp = interaction.options.getBoolean('bestpp') || false;
   if (map.approved != 1) bestpp = false;
-  const score = await DroidHelper.compare(user, map, bestpp ? 'pp' : 'score');
+  const score = await DroidHelper.compare(user, map, bestpp ? 'pp' : 'score', server);
   if (!score) throw new AmeError(strings.commands.compare.no_score);
 
   const text = new TextDisplayBuilder().setContent(strings.commands.compare.success(user));
-  const container = await new ScoreContainerBuilder().setPlayer(user).setScore(score);
+  const container = await new ScoreContainerBuilder().setPlayer(user, server).setScore(score);
 
   await InteractionHelper.reply(interaction, {
     components: [text, container],
@@ -65,6 +66,7 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
       .setName('bestpp')
       .setDescription('show the best score in terms of pp. defaults to true.')
       .setDescriptionLocalization('es-ES', 'mostrar el mejor score en términos de pp. por defecto, verdadero.'),
-  );
+  )
+  .addStringOption(DroidHelper.getServerOption());
 
 export const dirname = __dirname;

@@ -1,4 +1,5 @@
 import { SlashCommand } from '@structures/core';
+import { DroidHelper } from '@utils/helpers';
 import { ChannelType, InteractionContextType, PermissionsBitField, SlashCommandBuilder } from 'discord.js';
 import { add, channel, remove, status } from './subcommands';
 export const run: SlashCommand['run'] = async (client, interaction, strings) => {
@@ -61,7 +62,8 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
           .setName('username')
           .setDescription('the username of the player.')
           .setDescriptionLocalization('es-ES', 'el nombre de usuario del jugador.'),
-      ),
+      )
+      .addStringOption(DroidHelper.getServerOption()),
   )
   .addSubcommand((sub) =>
     sub
@@ -85,7 +87,8 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
           .setName('username')
           .setDescription('the username of the player.')
           .setDescriptionLocalization('es-ES', 'el nombre de usuario del jugador.'),
-      ),
+      )
+      .addStringOption(DroidHelper.getServerOption()),
   )
   .addSubcommand((sub) =>
     sub

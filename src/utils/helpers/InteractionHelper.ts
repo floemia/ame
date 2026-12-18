@@ -9,8 +9,9 @@ import {
   TextDisplayBuilder,
 } from 'discord.js';
 import { ColorHelper } from './ColorHelper';
+import { URLHelper } from './URLHelper';
 import { ResponseStrings } from '@localization/index';
-import { DroidScore, DroidUser } from '@floemia/osu-droid-tools';
+import { AnyDroidScore, AnyDroidUser, DroidServerName, getUserServer } from '@structures/database';
 import { ScoreContainerBuilder } from '@utils/builders';
 
 /**
@@ -137,12 +138,15 @@ export abstract class InteractionHelper {
    */
   static async replyScore(
     interaction: CommandInteraction,
-    user: DroidUser,
-    score: DroidScore,
+    user: AnyDroidUser,
+    score: AnyDroidScore,
     strings: ResponseStrings,
+    server?: DroidServerName,
   ): Promise<Message<boolean> | InteractionResponse<boolean>> {
     const response = new TextDisplayBuilder().setContent(strings.commands.compare.success(user));
-    const container = await new ScoreContainerBuilder().setPlayer(user).setScore(score);
+    const container = await new ScoreContainerBuilder()
+      .setPlayer(user, server ?? getUserServer(user))
+      .setScore(score);
 
     return this.reply(interaction, {
       components: [response, container],
@@ -161,7 +165,7 @@ export abstract class InteractionHelper {
       .addSeparatorComponents((s) => s)
       .addTextDisplayComponents((s) =>
         s.setContent(
-          `-# ${client.config.emojis.ame[0]}  **💙Ame💙・**[@raincandy_U](https://github.com/floemia/ame)${next ? `・${next}` : ''}`,
+          `-# ${client.config.emojis.ame[0]}  **💙Ame💙・**${URLHelper.createHyperlink('@raincandy_U', 'https://github.com/floemia/ame')}${next ? `・${next}` : ''}`,
         ),
       );
   }

@@ -7,6 +7,7 @@ import { CacheManager } from '@utils/managers';
 
 export const run: SlashCommand['run'] = async (client, interaction, strings) => {
   await interaction.deferReply();
+  const server = DroidHelper.resolveServer(interaction);
   const user = await DroidHelper.getUser(interaction);
   if (!user) return;
   let index = interaction.options.getInteger('index') || 1;
@@ -17,7 +18,7 @@ export const run: SlashCommand['run'] = async (client, interaction, strings) => 
   const build_page = async (page: number) => {
     const score = scores[page];
     const text = new TextDisplayBuilder().setContent(strings.commands.recent.success(user, page + 1));
-    const container = await new ScoreContainerBuilder().setPlayer(user).setScore(score);
+    const container = await new ScoreContainerBuilder().setPlayer(user, server).setScore(score);
     if (score.beatmap) CacheManager.storeChannelBeatmap(interaction.channel!, score.hash);
     return [text, container] as const;
   };
@@ -66,6 +67,7 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
       .setDescriptionLocalization('es-ES', 'el n-ésimo score a mostrar (1 - 50). por defecto, el último score.')
       .setMinValue(1)
       .setMaxValue(50),
-  );
+  )
+  .addStringOption(DroidHelper.getServerOption());
 
 export const dirname = __dirname;

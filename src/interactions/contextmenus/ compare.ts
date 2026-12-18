@@ -8,13 +8,14 @@ export const run: ContextMenuCommand['run'] = async (client, interaction, string
   const message = interaction.targetMessage;
   const beatmap = await DroidHelper.getBeatmapFromMessage(message);
   if (!beatmap) throw new AmeError(strings.commands.compare.no_map);
-  const user = await DroidHelper.getUser(interaction.user);
+  const server = DroidHelper.resolveServer(interaction.user);
+  const user = await DroidHelper.getUser(interaction.user, server);
   if (!user) throw new AmeError(strings.no_link);
 
-  const score = await DroidHelper.compare(user, beatmap);
+  const score = await DroidHelper.compare(user, beatmap, 'pp', server);
   if (!score) throw new AmeError(strings.commands.compare.no_score);
 
-  await InteractionHelper.replyScore(interaction, user, score, strings);
+  await InteractionHelper.replyScore(interaction, user, score, strings, server);
 };
 
 export const data: ContextMenuCommand['data'] = new ContextMenuCommandBuilder()

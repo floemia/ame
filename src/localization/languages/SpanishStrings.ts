@@ -1,5 +1,5 @@
 import { client } from '@base';
-import { DroidUser } from '@floemia/osu-droid-tools';
+import { getServerDisplayName, type AnyDroidUser, type DroidServerName } from '@structures/database';
 import { ResponseStrings } from '@localization';
 import { DroidHelper, EmojiHelper } from '@utils/helpers';
 import { TextChannel } from 'discord.js';
@@ -31,17 +31,20 @@ export class SpanishStrings extends ResponseStrings {
       },
     },
     link: {
-      success: (user: DroidUser) => `tu discord se vinculó correctamente a  ${DroidHelper.userToString(user)}!!`,
+      success: (user: AnyDroidUser) => `tu discord se vinculó correctamente a  ${DroidHelper.userToString(user)}!!`,
+    },
+    server: {
+      set: (server: DroidServerName) => `listo!! tu servidor de osu!droid predeterminado ahora es \`${server}\`!!`,
     },
     recent: {
-      success: (user: DroidUser, index?: number) =>
+      success: (user: AnyDroidUser, index?: number) =>
         `${EmojiHelper.getRandomAmeEmoji()} | score reciente${index ? ` #${index}` : ''} de **${user.username}**:`,
     },
     compare: {
       no_cache: 'no hay ningún beatmap siendo conversado en este canal!!!💢💢',
       no_map: 'no pude encontrar ese beatmap... 🥺',
       no_score: 'no tienes ningún score en ese beatmap!! smh💢',
-      success: (user: DroidUser) =>
+      success: (user: AnyDroidUser) =>
         `${EmojiHelper.getRandomAmeEmoji()} | score de comparación de **${user.username}**:`,
     },
     error: `ocurrió un error al ejecutar este comando... <@:${client.config.developer}:> revisa la consola!!!!`,
@@ -52,18 +55,23 @@ export class SpanishStrings extends ResponseStrings {
       channel_set: (channel: TextChannel, has_perms: boolean) =>
         `listo!! el canal de tracking de scores ahora es ${channel}.${!has_perms ? ' **pero... no tengo permisos para enviar nada ahí!!1!1💢💢💢**' : ''}`,
       status_set: (status: boolean) => `listo!! ${status ? 'activé' : 'desactivé'} el sistema de tracking de scores!!`,
-      user_add: (user: DroidUser) => `añadí a  ${DroidHelper.userToString(user)}  al sistema de tracking de scores!`,
-      user_delete: (user: DroidUser) =>
+      user_add: (user: AnyDroidUser) => `añadí a  ${DroidHelper.userToString(user)}  al sistema de tracking de scores!`,
+      user_delete: (user: AnyDroidUser) =>
         `quité a  ${DroidHelper.userToString(user)}  del sistema de tracking de scores...🥺`,
     },
     profile: {
-      success: (user: DroidUser) => `${EmojiHelper.getRandomAmeEmoji()} | perfil de osu!droid de **${user.username}**:`,
+      success: (user: AnyDroidUser) =>
+        `${EmojiHelper.getRandomAmeEmoji()} | perfil de osu!droid de **${user.username}**:`,
     },
     leaderboard: {
-      global: (type: string) => `${EmojiHelper.getRandomAmeEmoji()} | leaderboard global de ${type} de osu!droid:`,
-      beatmap: (title: string, type: string) =>
-        `${EmojiHelper.getRandomAmeEmoji()} | leaderboard de ${type} de osu!droid para ${title}:`,
-      empty: 'no hay entradas en ese leaderboard... 🥺',
+      global: (type: string, server: DroidServerName) =>
+        `${client.config.emojis.servers[server]} leaderboard global de ${type} de ${getServerDisplayName(server)}:`,
+      beatmap: (type: string, server: DroidServerName) =>
+        `leaderboard de ${type} de ${client.config.emojis.servers[server]}  ${getServerDisplayName(server)}:`,
+      download: 'descargar',
+      preview: 'previsualizar',
+      ranked_only: 'no puedo mostrar el leaderboard de pp de un mapa no ranked!!!!!!💢💢💢💢',
+      empty: 'no hay scores... 🥺',
     },
   };
 }

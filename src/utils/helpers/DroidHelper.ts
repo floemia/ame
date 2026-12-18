@@ -11,6 +11,7 @@ import {
   ComponentType,
   ContainerBuilder,
   Message,
+  SlashCommandStringOption,
   User,
 } from 'discord.js';
 import {
@@ -23,28 +24,56 @@ import {
   ModMap,
 } from '@rian8337/osu-base';
 import { DroidScore, DroidServer, DroidUser } from '@floemia/osu-droid-tools';
+import { DroidRXScore, DroidRXServer, DroidRXUser } from '@floemia/osu-droid-rx-tools';
+import { AnyDroidScore, AnyDroidUser, DroidServerName, getUserServer } from '@structures/database';
 
 /**
  * Helps with osu!droid related operations.
  */
 export abstract class DroidHelper {
   /**
+   * Returns an osu!droid server option that can be added to a command.
+   */
+  static getServerOption(): SlashCommandStringOption {
+    return new SlashCommandStringOption()
+      .setName('server')
+      .setDescription('the osu!droid server to use. defaults to your default server.')
+      .setDescriptionLocalization('es-ES', 'el servidor de osu!droid a usar. por defecto, tu servidor predeterminado.')
+      .addChoices({ name: 'osu!droid', value: 'main' }, { name: 'osudroid!relax', value: 'rx' });
+  }
+
+  /**
+   * Returns the osu!droid server of an interaction or user.
+   *
+   * The `server` option of the interaction takes priority, followed by the user's default server.
+   * @param input The interaction or Discord user.
+   */
+  static resolveServer(input: User | CommandInteraction): DroidServerName {
+    if (input instanceof ChatInputCommandInteraction) {
+      const option = input.options.getString('server');
+      if (option == 'main' || option == 'rx') return option;
+      return this.resolveServer(input.user);
+    }
+    return DatabaseManager.getUserDefaultServer(input instanceof User ? input : input.user);
+  }
+
+  /**
    * Returns a `DroidUser` based on the provided input.
    * @param input A `ChatInputCommandInteraction`, a `string` or a `number` representing the UID or the username.
+   * @param server The osu!droid server to get the user from. Defaults to the user's default server.
    */
-  static async getUser(input: User | CommandInteraction | string | number): Promise<DroidUser> {
+  static async getUser(
+    input: User | CommandInteraction | string | number,
+    server?: DroidServerName,
+  ): Promise<AnyDroidUser> {
     const strings = LocalizationHelper.getLocaleStrings(input instanceof CommandInteraction ? input.locale : 'en-US');
+    const resolved_server =
+      server ?? (input instanceof User || input instanceof CommandInteraction ? this.resolveServer(input) : 'main');
 
-    if (input instanceof User) {
-      const uid_or_username = this.resolveUser(input);
-      const user = await DroidUser.get(uid_or_username);
-      if (!user) throw new AmeError(strings.user_dne);
-      return user;
-    }
-
-    if (input instanceof CommandInteraction) {
-      const uid_or_username = this.resolveUser(input);
-      const user = await DroidUser.get(uid_or_username);
+    if (input instanceof User || input instanceof CommandInteraction) {
+      const uid_or_username = this.resolveUser(input, resolved_server);
+      const user =
+        resolved_server == 'rx' ? await DroidRXUser.get(uid_or_username) : await DroidUser.get(uid_or_username);
       if (!user) throw new AmeError(strings.user_dne);
       return user;
     }
@@ -53,9 +82,12 @@ export abstract class DroidHelper {
     if (typeof input == 'string' && input.startsWith('<@')) {
       const user = await client.users.fetch(input.replace(/\D/g, ''));
       if (!user) throw new AmeError('invalid discord user!!');
-      return this.getUser(user);
+      return this.getUser(user, resolved_server);
     }
-    const user = await DroidUser.get(input as string | number);
+    const user =
+      resolved_server == 'rx'
+        ? await DroidRXUser.get(input as string | number)
+        : await DroidUser.get(input as string | number);
     if (!user) throw new AmeError(strings.user_dne);
     return user;
   }
@@ -66,9 +98,9 @@ export abstract class DroidHelper {
    * @param flagInMiddle Replaces the countrycode in the rank section with an emoji if true.
    * @returns 🇵🇾  floemiauwu・18,525.1pp (#1・PY #1)
    */
-  static userToFullString(user: DroidUser, flagInMiddle: boolean = false): string {
+  static userToFullString(user: AnyDroidUser, flagInMiddle: boolean = false): string {
     const hasCountry = user.country ? true : false;
-    const flag = hasCountry ? `:flag_${user.country}:` : client.config.emojis.unknown_flag;
+    const flag = hasCountry ? `:flag_${user.country?.toLowerCase()}:` : client.config.emojis.unknown_flag;
     const username = user.username;
     const pp_string = user.statistics.pp.toLocaleString('en-US', { maximumFractionDigits: 2 });
     const rank = user.statistics.rank.global.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -86,7 +118,7 @@ export abstract class DroidHelper {
    * @param user An instance of `DroidUser`.
    * @returns 🇵🇾  **floemiauwu**
    */
-  static userToString(user: DroidUser): string {
+  static userToString(user: AnyDroidUser): string {
     const hasCountry = user.country ? true : false;
     const flag = hasCountry ? `:flag_${user.country}:` : client.config.emojis.unknown_flag;
     const username = user.username;
@@ -99,7 +131,7 @@ export abstract class DroidHelper {
    * @author Original by Rian8337
    * @see {@link https://github.com/Rian8337/Mahiru/blob/e116c36785cc180e4f576c30cb47de43137d0d61/src/utils/helpers/ScoreHelper.ts#L124}
    */
-  static calculateProfileLevel(user: DroidUser) {
+  static calculateProfileLevel(user: AnyDroidUser) {
     const score = user.statistics.total_score;
     const calculateScoreRequirement = (level: number): number => {
       return Math.round(
@@ -129,7 +161,7 @@ export abstract class DroidHelper {
    * @param user The `DroidUser` this Discord account was linked to.
    * @param strings The localized `ResponseStrings`.
    */
-  static createLinkContainer(user: DroidUser, strings: ResponseStrings): ContainerBuilder {
+  static createLinkContainer(user: AnyDroidUser, strings: ResponseStrings): ContainerBuilder {
     const container = new ContainerBuilder()
       .setAccentColor(ColorHelper.hexToNumber(client.config.colors.ok))
       .addSectionComponents((s) =>
@@ -217,7 +249,7 @@ export abstract class DroidHelper {
    * @param input A `DroidScore`, the ID or the MD5 hash of a beatmap.
    */
   static async getBeatmap(
-    input: DroidScore | ChatInputCommandInteraction | string | number,
+    input: AnyDroidScore | ChatInputCommandInteraction | string | number,
   ): Promise<MapInfo<true> | null> {
     let hash;
     let hashOrID: string | number = '';
@@ -235,10 +267,10 @@ export abstract class DroidHelper {
       }
     }
 
-    const isDroidScore = input instanceof DroidScore;
+    const isDroidScore = input instanceof DroidScore || input instanceof DroidRXScore;
 
     if (isDroidScore) {
-      hash = (input as DroidScore).hash;
+      hash = (input as AnyDroidScore).hash;
       hashOrID = hash;
     }
 
@@ -358,41 +390,63 @@ export abstract class DroidHelper {
    * @param user The `DroidUser` to get the score from.
    * @param map The beatmap to get the score in.
    * @param order Whether to order the scores by `pp` or `score`. Defaults to `pp`.
+   * @param server The osu!droid server to compare the scores in.
    */
-  static async compare(user: DroidUser, map: MapInfo<true>, order: 'score' | 'pp' = 'pp'): Promise<DroidScore | null> {
+  static async compare(
+    user: AnyDroidUser,
+    map: MapInfo<true>,
+    order: 'score' | 'pp' = 'pp',
+    server?: DroidServerName,
+  ): Promise<AnyDroidScore | null> {
+    const resolved_server = server ?? getUserServer(user);
     const lb_order = order == 'pp' ? (map.approved == 1 ? 'pp' : 'score') : 'score';
 
     const scores = await user.getScores({ beatmapOrHash: map, order: lb_order });
     const score = scores[0];
     if (!score) return null;
 
-    const { personal_best, leaderboard } = await DroidServer.getMapLeaderboard({
-      beatmapOrHash: map,
-      user: user,
-      order: lb_order,
-    });
-    const leaderboard_score = personal_best ?? leaderboard.find((entry) => entry.id == score.id);
+    let leaderboard_score: AnyDroidScore | undefined;
+
+    if (resolved_server == 'rx') {
+      const leaderboard = await DroidRXServer.getMapLeaderboard(map);
+      leaderboard_score =
+        leaderboard.find((entry) => entry.id == score.id) ?? leaderboard.find((entry) => entry.uid == user.id);
+    } else {
+      const { personal_best, leaderboard } = await DroidServer.getMapLeaderboard({
+        beatmapOrHash: map,
+        user: user.id,
+        order: lb_order,
+      });
+      leaderboard_score = personal_best ?? leaderboard.find((entry) => entry.id == score.id);
+    }
+
     if (leaderboard_score) score.mods = leaderboard_score.mods;
 
     return score;
   }
 
-  static resolveUser(input: User | CommandInteraction): string | number {
+  /**
+   * Resolves the osu!droid user of a Discord user or interaction.
+   * @param input The Discord user or interaction.
+   * @param server The osu!droid server to resolve the user in.
+   */
+  static resolveUser(input: User | CommandInteraction, server?: DroidServerName): string | number {
     const strings = LocalizationHelper.getLocaleStrings(input instanceof CommandInteraction ? input.locale : 'en-US');
     if (input instanceof User) {
-      const db_user = DatabaseManager.getUserLink(input);
+      const resolved_server = server ?? this.resolveServer(input);
+      const db_user = DatabaseManager.getUserLink(input, resolved_server);
       if (!db_user) throw new AmeError(strings.mention_no_link);
       return db_user.uid;
     } else {
       if (input instanceof ChatInputCommandInteraction) {
         const mention_user = input.options.getUser('user');
-        if (mention_user) return this.resolveUser(mention_user);
+        if (mention_user) return this.resolveUser(mention_user, server);
 
         const username = input.options.getString('username');
         const uid = input.options.getInteger('uid');
         if (username || uid) return (uid ?? username)!;
       }
-      return this.resolveUser(input.user);
+      return this.resolveUser(input.user, server);
     }
   }
 

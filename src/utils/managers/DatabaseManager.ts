@@ -1,8 +1,10 @@
 import { client } from '@base';
-import { DroidUser } from '@floemia/osu-droid-tools';
 import {
+  AnyDroidUser,
   BeatmapDBEntry,
   DroidLinkData,
+  DroidServerName,
+  getUserServer,
   ServerConfig,
   ServerDBEntry,
   TrackingConfig,
@@ -41,12 +43,20 @@ export abstract class DatabaseManager {
         'discord_id TEXT PRIMARY KEY NOT NULL,' +
         'uid INTEGER NOT NULL,' +
         'linked_date INTEGER NOT NULL);' +
+        'CREATE TABLE IF NOT EXISTS linked_users_rx (' +
+        'discord_id TEXT PRIMARY KEY NOT NULL,' +
+        'uid INTEGER NOT NULL,' +
+        'linked_date INTEGER NOT NULL);' +
+        "CREATE TABLE IF NOT EXISTS default_server (" +
+        'discord_id TEXT PRIMARY KEY NOT NULL,' +
+        "server TEXT NOT NULL DEFAULT 'main');" +
         'CREATE TABLE IF NOT EXISTS beatmaps (' +
         'id INTEGER UNIQUE,' +
         'hash TEXT PRIMARY KEY,' +
         'data TEXT NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS tracking_users (' +
         'uid INTEGER PRIMARY KEY NOT NULL,' +
+        "server TEXT NOT NULL DEFAULT 'main'," +
         'servers TEXT NOT NULL,' +
         'last_score_date INTEGER NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS server_configs (' +
@@ -54,11 +64,22 @@ export abstract class DatabaseManager {
         "prefix TEXT NOT NULL DEFAULT '='," +
         'tracking TEXT NOT NULL)',
     );
-    const columns = database.prepare('PRAGMA table_info(server_configs)').all() as { name: string }[];
-    if (!columns.some((column) => column.name === 'prefix'))
+    const server_config_columns = database.prepare('PRAGMA table_info(server_configs)').all() as { name: string }[];
+    if (!server_config_columns.some((column) => column.name === 'prefix'))
       database.exec("ALTER TABLE server_configs ADD COLUMN prefix TEXT NOT NULL DEFAULT '='");
+    const tracking_columns = database.prepare('PRAGMA table_info(tracking_users)').all() as { name: string }[];
+    if (!tracking_columns.some((column) => column.name === 'server'))
+      database.exec("ALTER TABLE tracking_users ADD COLUMN server TEXT NOT NULL DEFAULT 'main'");
     this.db = database;
     return database;
+  }
+
+  /**
+   * Returns the name of the table that stores the links of a server.
+   * @param server The osu!droid server.
+   */
+  private static getLinkTable(server: DroidServerName): string {
+    return server == 'rx' ? 'linked_users_rx' : 'linked_users';
   }
 
   /**
@@ -67,28 +88,31 @@ export abstract class DatabaseManager {
    * If the Discord user is already linked, the existing link is overwritten.
    * @param user The Discord user.
    * @param droidUser The osu!droid user to link the Discord user to.
+   * @param server The osu!droid server the user belongs to.
    */
-  static linkDroidUser(user: User, droidUser: DroidUser): void {
+  static linkDroidUser(user: User, droidUser: AnyDroidUser, server?: DroidServerName): void {
+    const resolved_server = server ?? getUserServer(droidUser);
     this.getDatabase()
       .prepare(
-        'INSERT INTO linked_users (discord_id, uid, linked_date) VALUES (?, ?, ?) ' +
+        `INSERT INTO ${this.getLinkTable(resolved_server)} (discord_id, uid, linked_date) VALUES (?, ?, ?) ` +
           'ON CONFLICT(discord_id) DO UPDATE SET uid = excluded.uid, linked_date = excluded.linked_date',
       )
       .run(user.id, droidUser.id, Date.now());
     if (client.config.debug)
       consola.debug({
         tag: 'DEBUG',
-        message: `linked user ${droidUser.id} - ${droidUser.id} to ${user.id} - ${user.username}, saved in link database`,
+        message: `linked user ${droidUser.username} - ${droidUser.id} to ${user.id} - ${user.username} in the ${resolved_server} server, saved in link database`,
       });
   }
 
   /**
-   * Retrieves the link data of a Discord user. `undefined` if unlinked
+   * Retrieves the link data of a Discord user. `undefined` if unlinked.
    * @param user The Discord user.
+   * @param server The osu!droid server to get the link from.
    */
-  static getUserLink(user: User): DroidLinkData | undefined {
+  static getUserLink(user: User, server?: DroidServerName): DroidLinkData | undefined {
     const droidUser = this.getDatabase()
-      .prepare('SELECT discord_id, uid, linked_date FROM linked_users WHERE discord_id = ?')
+      .prepare(`SELECT discord_id, uid, linked_date FROM ${this.getLinkTable(server ?? 'main')} WHERE discord_id = ?`)
       .get(user.id) as DroidLinkData | undefined;
 
     if (droidUser) {
@@ -106,6 +130,36 @@ export abstract class DatabaseManager {
     }
 
     return droidUser;
+  }
+
+  /**
+   * Retrieves the default osu!droid server of a Discord user. `main` if not set.
+   * @param user The Discord user.
+   */
+  static getUserDefaultServer(user: User): DroidServerName {
+    const entry = this.getDatabase()
+      .prepare('SELECT server FROM default_server WHERE discord_id = ?')
+      .get(user.id) as { server: string } | undefined;
+    return entry?.server == 'rx' ? 'rx' : 'main';
+  }
+
+  /**
+   * Stores the default osu!droid server of a Discord user.
+   * @param user The Discord user.
+   * @param server The server to set as the user's default.
+   */
+  static setUserDefaultServer(user: User, server: DroidServerName): void {
+    this.getDatabase()
+      .prepare(
+        'INSERT INTO default_server (discord_id, server) VALUES (?, ?) ' +
+          'ON CONFLICT(discord_id) DO UPDATE SET server = excluded.server',
+      )
+      .run(user.id, server);
+    if (client.config.debug)
+      consola.debug({
+        tag: 'DEBUG',
+        message: `set ${user.id} - ${user.username}'s default server to ${server}`,
+      });
   }
 
   /**
@@ -141,44 +195,46 @@ export abstract class DatabaseManager {
 
   /**
    * Adds a user to the score tracking system in a specific server.
-   * @param user The `DroidUser` to track
+   * @param user The `DroidUser` to track.
    * @param guild The guild to track this user in.
+   * @param server The osu!droid server the user belongs to.
    */
-  static storeTrackingUser(user: DroidUser, guild: Guild): void {
+  static storeTrackingUser(user: AnyDroidUser, guild: Guild, server?: DroidServerName): void {
+    const resolved_server = server ?? getUserServer(user);
     const last_score_date = user.scores.recent[0]?.played_at?.getTime() ?? Date.now();
     const inDB = this.getTrackingUser(user);
 
     if (!inDB) {
       this.getDatabase()
-        .prepare('INSERT INTO tracking_users (uid, servers, last_score_date) VALUES (?, ?, ?)')
-        .run(user.id, JSON.stringify([guild.id]), last_score_date);
+        .prepare('INSERT INTO tracking_users (uid, server, servers, last_score_date) VALUES (?, ?, ?, ?)')
+        .run(user.id, resolved_server, JSON.stringify([guild.id]), last_score_date);
 
       if (client.config.debug)
         consola.debug({
           tag: 'DEBUG',
-          message: `stored user ${user.username} - ${user.id} - guild ${guild.id} in the score tracking database`,
+          message: `stored ${resolved_server} user ${user.username} - ${user.id} - guild ${guild.id} in the score tracking database`,
         });
-    } else if (!inDB.servers.includes(guild.id)) {
-      inDB.servers.push(guild.id);
+    } else if (!inDB.servers.includes(guild.id) || inDB.server != resolved_server) {
+      if (!inDB.servers.includes(guild.id)) inDB.servers.push(guild.id);
       this.getDatabase()
-        .prepare('UPDATE tracking_users SET servers = ? WHERE uid = ?')
-        .run(JSON.stringify(inDB.servers), user.id);
+        .prepare('UPDATE tracking_users SET server = ?, servers = ? WHERE uid = ?')
+        .run(resolved_server, JSON.stringify(inDB.servers), user.id);
 
       if (client.config.debug)
         consola.debug({
           tag: 'DEBUG',
-          message: `added ${user.username} - ${user.id} to new guild ${guild.id} in the score tracking database`,
+          message: `added ${resolved_server} user ${user.username} - ${user.id} to new guild ${guild.id} in the score tracking database`,
         });
     }
   }
 
   /**
    * Retrieves a tracked user by their osu!droid user ID. `undefined` if not tracked.
-   * @param uid The osu!droid user ID.
+   * @param user The osu!droid user.
    */
-  static getTrackingUser(user: DroidUser): TrackingUser | undefined {
+  static getTrackingUser(user: AnyDroidUser): TrackingUser | undefined {
     const entry = this.getDatabase()
-      .prepare('SELECT uid, servers, last_score_date FROM tracking_users WHERE uid = ?')
+      .prepare('SELECT uid, server, servers, last_score_date FROM tracking_users WHERE uid = ?')
       .get(user.id) as TrackingUserDBEntry | undefined;
     if (!entry) return;
     return this.mapTrackingEntry(entry);
@@ -193,6 +249,7 @@ export abstract class DatabaseManager {
     servers = JSON.parse(entry.servers);
     return {
       uid: entry.uid,
+      server: entry.server == 'rx' ? 'rx' : 'main',
       servers,
       last_score_date: entry.last_score_date,
     };
@@ -203,16 +260,16 @@ export abstract class DatabaseManager {
    */
   static getTrackingUsers(): TrackingUser[] {
     const entries = this.getDatabase()
-      .prepare('SELECT uid, servers, last_score_date FROM tracking_users')
+      .prepare('SELECT uid, server, servers, last_score_date FROM tracking_users')
       .all() as TrackingUserDBEntry[];
     return entries.map((entry) => this.mapTrackingEntry(entry));
   }
 
   /**
    * Updates the date of the latest processed score of a tracked user.
-   * @param uid The osu!droid user ID.
+   * @param user The osu!droid user.
    */
-  static updateTrackingUser(user: DroidUser): void {
+  static updateTrackingUser(user: AnyDroidUser): void {
     const time = user.scores.recent[0]?.played_at?.getTime() ?? Date.now();
     this.getDatabase().prepare('UPDATE tracking_users SET last_score_date = ? WHERE uid = ?').run(time, user.id);
     if (client.config.debug)
@@ -224,10 +281,10 @@ export abstract class DatabaseManager {
 
   /**
    * Removes a user from the score tracking system in a specific guild.
-   * @param uid The tracked `DroidUser`.
+   * @param user The tracked `DroidUser`.
    * @param guild The server where this user is tracked in.
    */
-  static removeTrackingUser(user: DroidUser, guild: Guild): void {
+  static removeTrackingUser(user: AnyDroidUser, guild: Guild): void {
     const inDB = this.getTrackingUser(user);
     const db = this.getDatabase();
     if (!inDB) return;

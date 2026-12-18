@@ -5,11 +5,14 @@
   "description": "discord bot with osu!droid commands!",
   "type": "commonjs",
   "main": "index.js",
+  "repository": {
+    "url": "https://github.com/floemia/ame"
+  },
   "scripts": {
     "build": "tsc && tsc-alias",
     "start": "node ./dist/index.js",
     "update-pp": "npm i @rian8337/osu-base@beta @rian8337/osu-difficulty-calculator",
-    "update-my": "npm i @floemia/osu-droid-base @floemia/osu-droid-api @floemia/osu-droid-tools @floemia/osu-droid-card"
+    "update-my": "npm i @floemia/osu-droid-base @floemia/osu-droid-api @floemia/osu-droid-tools @floemia/osu-droid-card @floemia/osu-droid-rx-tools @floemia/osu-droid-rx-api"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
@@ -19,13 +22,15 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@floemia/osu-droid-api": "^1.3.3",
-    "@floemia/osu-droid-base": "^1.3.3",
-    "@floemia/osu-droid-card": "^1.3.3",
-    "@floemia/osu-droid-tools": "^1.3.4",
+    "@floemia/osu-droid-api": "^1.6.2",
+    "@floemia/osu-droid-base": "^1.6.2",
+    "@floemia/osu-droid-card": "^1.6.2",
+    "@floemia/osu-droid-rx-api": "^1.6.2",
+    "@floemia/osu-droid-rx-tools": "^1.6.2",
+    "@floemia/osu-droid-tools": "^1.6.2",
     "@napi-rs/canvas": "^1.0.13",
-    "@rian8337/osu-base": "^4.0.0-beta.103",
-    "@rian8337/osu-difficulty-calculator": "^4.0.0-beta.103",
+    "@rian8337/osu-base": "^4.0.0-beta.106",
+    "@rian8337/osu-difficulty-calculator": "^4.0.0-beta.106",
     "better-sqlite3": "^13.0.3",
     "chalk": "^6.0.1",
     "consola": "^3.4.2",

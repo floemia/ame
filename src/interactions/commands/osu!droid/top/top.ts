@@ -56,6 +56,7 @@ export const data: SlashCommand['data'] = new SlashCommandBuilder()
       .setDescriptionLocalization('es-ES', 'la página a mostrar. por defecto, 1')
       .setMinValue(1)
       .setMaxValue(10),
-  );
+  )
+  .addStringOption(DroidHelper.getServerOption());
 
 export const dirname = __dirname;
