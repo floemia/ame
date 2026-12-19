@@ -21,7 +21,11 @@ export const beatmap: SlashCommand['run'] = async (client, interaction, strings)
   const leaderboard =
     rx_leaderboard ?? (await DroidServer.getMapLeaderboard({ beatmapOrHash: map, order: type, user: 0 })).leaderboard;
 
-  const builder = new MapLeaderboardContainerBuilder().setLanguage(strings).setBeatmap(map).setScores(leaderboard);
+  const builder = new MapLeaderboardContainerBuilder()
+    .setType(type)
+    .setLanguage(strings)
+    .setBeatmap(map)
+    .setScores(leaderboard);
 
   CacheManager.storeChannelBeatmap(interaction.channel!, map.hash);
 

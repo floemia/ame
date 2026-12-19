@@ -2,8 +2,14 @@ import { client } from '@base';
 import { DroidRXScore } from '@floemia/osu-droid-rx-tools';
 import { ResponseStrings } from '@localization/index';
 import { MapInfo } from '@rian8337/osu-base';
+import {
+  DroidDifficultyCalculator,
+  DroidPerformanceCalculator,
+  OsuDifficultyCalculator,
+  OsuPerformanceCalculator,
+} from '@rian8337/osu-difficulty-calculator';
 import { AnyDroidScore, DroidServerName } from '@structures/database';
-import { DroidHelper, InteractionHelper, TimeHelper, URLHelper } from '@utils/helpers';
+import { ColorHelper, DroidHelper, InteractionHelper, TimeHelper, URLHelper } from '@utils/helpers';
 import { APIContainerComponent, ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder } from 'discord.js';
 
 /**
@@ -15,34 +21,69 @@ export class MapLeaderboardContainerBuilder extends ContainerBuilder {
   private type: 'pp' | 'score' = 'score';
   private strings = new ResponseStrings();
   private server: DroidServerName = 'main';
+  private beatmap: MapInfo<true> | null = null;
 
   constructor(data?: APIContainerComponent) {
     super(data);
   }
 
   /**
-   * Sets the title of the leaderboard.
-   * @param title The title to display at the top of the container.
+   * Sets the beatmap to display information for.
+   * @param beatmap The beatmap to display.
    */
-  setBeatmap(beatmap: MapInfo): MapLeaderboardContainerBuilder {
+  setBeatmap(beatmap: MapInfo<true>): MapLeaderboardContainerBuilder {
+    this.beatmap = beatmap;
+    return this;
+  }
+
+  /**
+   * Adds the beatmap information and action buttons to a container.
+   * @param container The container to add the header to.
+   */
+  private addBeatmapHeader(container: MapLeaderboardContainerBuilder): void {
+    const beatmap = this.beatmap;
+    if (!beatmap) return;
+
     const status = DroidHelper.getRankStatusEmoji(beatmap.approved);
-    const title = `**${status}  ${URLHelper.createHyperlink(`${beatmap.artist} - ${beatmap.title} [${beatmap.version}]`, beatmap.beatmapLink)}**`;
-    console.log(`${beatmap.artist} - ${beatmap.title} [${beatmap.version}]`);
+    let star_rating = '';
+    let max_pp = '';
+    try {
+      const osu_diff = new OsuDifficultyCalculator().calculate(beatmap.beatmap);
+      star_rating = `${osu_diff.starRating.toLocaleString('en-US', { maximumFractionDigits: 2 })} ⭐`;
+      const osu_pp = new OsuPerformanceCalculator(osu_diff).calculate().total;
+      max_pp = `${osu_pp.toLocaleString('en-US', { maximumFractionDigits: 2 })}pp`;
+
+      try {
+        const droid_diff = new DroidDifficultyCalculator().calculate(beatmap.beatmap);
+        const droid_pp = new DroidPerformanceCalculator(droid_diff).calculate().total;
+        max_pp = `${droid_pp.toLocaleString('en-US', { maximumFractionDigits: 2 })}dpp` + `・${max_pp}`;
+      } catch {}
+    } catch {}
+    const title = `### **${status} ${URLHelper.createHyperlink(`${beatmap.artist} - ${beatmap.title} [${beatmap.version}]`, beatmap.beatmapLink)}**`;
     const { AR, OD, CS, HP, BPM, length } = client.config.emojis.attributes;
     const { circle, slider, spinner } = client.config.emojis;
     const map_length = TimeHelper.secondsToMMSS(beatmap.totalLength);
     const bpm = beatmap.bpm.toLocaleString('en-US', { maximumFractionDigits: 2 });
     const { ar, od, cs, hp } = beatmap.beatmap?.difficulty!;
-    this.addSectionComponents((s) =>
+    const max_combo = (beatmap.maxCombo ?? beatmap.beatmap.maxCombo).toLocaleString('en-US');
+    const max_combo_str = `${star_rating}・${max_pp}・${max_combo}x`;
+
+    container.setAccentColor(ColorHelper.hexToNumber(client.config.colors.ok)).addSectionComponents((s) =>
       s
+        .addTextDisplayComponents((t) => t.setContent(`${title}\n**${max_combo_str}**`))
         .addTextDisplayComponents((t) =>
           t.setContent(
-            `## ${title}\n**${AR} ${ar.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${OD} ${od.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${HP} ${hp.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${CS} ${cs.toLocaleString('en-US', { maximumFractionDigits: 2 })}**\n**${length} ${map_length}  ${BPM} ${bpm}  ${circle} ${beatmap.circles}  ${slider} ${beatmap.sliders}  ${spinner} ${beatmap.spinners}**`,
+            `**${length} ${map_length}  ${BPM} ${bpm}  ${circle} ${beatmap.circles.toLocaleString('en-US')}  ${slider} ${beatmap.sliders.toLocaleString('en-US')}  ${spinner} ${beatmap.spinners.toLocaleString('en-US')}**`,
+          ),
+        )
+        .addTextDisplayComponents((t) =>
+          t.setContent(
+            `**${AR} ${ar.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${OD} ${od.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${HP} ${hp.toLocaleString('en-US', { maximumFractionDigits: 2 })}  ${CS} ${cs.toLocaleString('en-US', { maximumFractionDigits: 2 })}**`,
           ),
         )
         .setThumbnailAccessory((t) => t.setURL(URLHelper.getBeatmapCover(beatmap.beatmapSetId, 'list'))),
     );
-    this.addActionRowComponents(
+    container.addActionRowComponents(
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
           .setStyle(ButtonStyle.Link)
@@ -54,9 +95,7 @@ export class MapLeaderboardContainerBuilder extends ContainerBuilder {
           .setURL(`https://kiki-bm.app/?s=${beatmap.beatmapSetId}&b=${beatmap.beatmapId}`),
       ),
     );
-    this.addSeparatorComponents((s) => s);
-
-    return this;
+    container.addSeparatorComponents((s) => s);
   }
 
   /**
@@ -98,27 +137,35 @@ export class MapLeaderboardContainerBuilder extends ContainerBuilder {
     page = Math.min(Math.max(Math.trunc(page), 0), this.pages - 1);
     const scores = this.getScorePage(page);
     const container = new MapLeaderboardContainerBuilder(this.toJSON());
-    container.addTextDisplayComponents((s) =>
-      s.setContent('### ' + this.strings.commands.leaderboard.beatmap(this.type, this.server)),
-    );
+    this.addBeatmapHeader(container);
     if (scores.length == 0) {
       container.addTextDisplayComponents((t) => t.setContent(this.strings.commands.leaderboard.empty));
     }
+    const lb_type = '-# ' + this.strings.commands.leaderboard.beatmap(this.type, this.server);
+    container.addTextDisplayComponents((t) => t.setContent(lb_type));
+
     for (const [i, score] of scores.entries()) {
       const number = page * this.scores_per_page + i + 1;
       const rank = DroidHelper.getScoreRankEmoji(score.rank);
-      const pp = score.pp == null ? '' : `${score.pp.toLocaleString('en-US', { maximumFractionDigits: 2 })}pp`;
+      const pp =
+        score.pp == null
+          ? ''
+          : `${score.pp.toLocaleString('en-US', { maximumFractionDigits: 2 })}${this.server == 'rx' ? 'pp' : 'dpp'}`;
       const acc =
         (score.accuracy.value * 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
         '%';
       const combo = `${score.max_combo.toLocaleString('en-US')}x`;
       const total_score = score.total_score.toLocaleString('en-US');
 
-      const stats = `${rank}・${pp}  ${acc}  ${combo}  ${total_score}`;
+      const primary = this.type == 'pp' ? pp : total_score;
+      const secondary = this.type == 'pp' ? total_score : pp;
+      const values = [primary ? `**${primary}**` : '', secondary].filter(Boolean).join('  ');
+
+      const stats = `${rank}・${values}  ${acc}  ${combo}`;
 
       container.addTextDisplayComponents((t) =>
         t.setContent(
-          `**#${number}・${score.username}**  ${score.mods.size > 0 ? `+${score.mods.toString()}` : ''}\n${stats}`,
+          `**#${number}・${URLHelper.createHyperlink(score.username, `https://osudroid.moe/profile.php?uid=${score.uid}`)}**  ${score.mods.size > 0 ? `+${score.mods.toString()}` : ''}\n${stats}`,
         ),
       );
     }

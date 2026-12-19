@@ -1,7 +1,7 @@
 import { client } from '@base';
 import { getServerDisplayName, type AnyDroidUser, type DroidServerName } from '@structures/database';
 import { ResponseStrings } from '@localization';
-import { DroidHelper, EmojiHelper } from '@utils/helpers';
+import { DroidHelper, EmojiHelper, URLHelper } from '@utils/helpers';
 import { TextChannel } from 'discord.js';
 
 export class SpanishStrings extends ResponseStrings {
@@ -9,6 +9,8 @@ export class SpanishStrings extends ResponseStrings {
   error = 'ocurrió un error... <@596481414426525696> mirá los logs ahora!!!';
   user_dne = 'ese usuario no existe!!';
   no_link = 'no tienes un perfil de osu!droid vinculado!!! usa `/link` primero💢💢';
+  mapped_by = (mapper: string, id: number) =>
+    `mapeado por ${URLHelper.createHyperlink(mapper, `https://osu.ppy.sh/users/${id}`)}`;
   mention_no_link = 'ese usuario no tiene un perfil de osu!droid vinculado... 🥺';
   cooldown(time_left: number) {
     const str = time_left.toFixed(2) + 's';

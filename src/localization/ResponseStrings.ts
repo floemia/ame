@@ -1,6 +1,6 @@
 import { client } from '@base';
 import { getServerDisplayName, type AnyDroidUser, type DroidServerName } from '@structures/database';
-import { DroidHelper, EmojiHelper } from '@utils/helpers';
+import { DroidHelper, EmojiHelper, URLHelper } from '@utils/helpers';
 import { TextChannel } from 'discord.js';
 
 export class ResponseStrings {
@@ -9,6 +9,8 @@ export class ResponseStrings {
   user_dne = 'that user doesnt exist!!';
   no_link = 'you dont have a linked osu!droid profile!!! use `/link` first💢';
   mention_no_link = 'that user doesnt have a linked osu!droid profile... 🥺';
+  mapped_by = (mapper: string, id: number) =>
+    `mapped by ${URLHelper.createHyperlink(mapper, `https://osu.ppy.sh/users/${id}`)}`;
   cooldown(time_left: number) {
     const str = time_left.toFixed(2) + 's';
     return `stop!!!!!!!!! you have a cooldown of  ${str}!!!`;

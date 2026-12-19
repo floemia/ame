@@ -119,10 +119,9 @@ export class ScoreContainerBuilder extends ContainerBuilder {
         .addTextDisplayComponents((t) => t.setContent(`### **${fulltitle}**`))
         .setThumbnailAccessory((s) => s.setURL(URLHelper.getBeatmapCover(map?.beatmapSetId, 'list')))
         .addTextDisplayComponents((s) =>
-          s.setContent(
-            `**${rank_emoji} ${pp_str}  ${acc}**  ${score_str}  ${judgmnt_str}  ${combo_str}${fc_pp_str}${attrs_str}`,
-          ),
-        ),
+          s.setContent(`**${rank_emoji} ${pp_str}  ${acc}**  ${score_str}  ${judgmnt_str}  ${combo_str}${fc_pp_str}`),
+        )
+        .addTextDisplayComponents((t) => t.setContent(attrs_str)),
     );
 
     InteractionHelper.addSignatureToContainer(
